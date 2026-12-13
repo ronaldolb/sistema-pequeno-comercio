@@ -1,25 +1,19 @@
+import 'dotenv/config';
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { Usuario } from '../../modules/users/usuario.entity';
 import { Produto } from '../../modules/produtos/produto.entity';
-import { EstoqueMovimento } from '../../modules/estoque/estoque-movimento.entity';
-import { Venda } from '../../modules/vendas/venda.entity';
-import { VendaItem } from '../../modules/vendas/venda-item.entity';
-import { Conta } from '../../modules/financeiro/conta.entity';
-import { MovimentoCaixa } from '../../modules/financeiro/movimento-caixa.entity';
+import { databaseConfig } from '../../config/database.config';
 
 /**
  * Cria o primeiro usuário (dono) e alguns produtos de exemplo, só para o sistema não
  * começar totalmente vazio. Rode com: npm run seed
  */
 async function main() {
-  const dataSource = new DataSource({
-    type: 'better-sqlite3',
-    database: process.env.DATABASE_FILE || 'pequeno_comercio.db',
-    entities: [Usuario, Produto, EstoqueMovimento, Venda, VendaItem, Conta, MovimentoCaixa],
-    synchronize: true,
-  });
+  // Mesma configuração da API: SQLite ou Postgres conforme o DB_TYPE do .env.
+  // No Postgres, as migrations rodam aqui antes de inserir os dados.
+  const dataSource = new DataSource(databaseConfig);
 
   await dataSource.initialize();
 

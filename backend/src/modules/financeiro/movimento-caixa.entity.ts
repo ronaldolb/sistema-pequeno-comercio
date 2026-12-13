@@ -1,4 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne } from 'typeorm';
+import { decimal, DATA_HORA } from '../../config/db-tipos';
 import { Usuario } from '../users/usuario.entity';
 import { Venda } from '../vendas/venda.entity';
 
@@ -12,7 +13,7 @@ export class MovimentoCaixa {
   @Column({ type: 'varchar' })
   tipo: TipoMovimentoCaixa;
 
-  @Column('decimal', { precision: 10, scale: 2 })
+  @Column(decimal(10, 2))
   valor: number;
 
   @Column({ nullable: true })
@@ -27,6 +28,6 @@ export class MovimentoCaixa {
   @ManyToOne(() => Venda, { nullable: true })
   venda: Venda | null;
 
-  @Column({ type: 'datetime', default: () => 'CURRENT_TIMESTAMP' })
+  @Column({ type: DATA_HORA, default: () => 'CURRENT_TIMESTAMP' })
   data_hora: Date;
 }

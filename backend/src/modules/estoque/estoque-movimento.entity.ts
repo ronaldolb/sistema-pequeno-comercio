@@ -1,4 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne } from 'typeorm';
+import { decimal, DATA_HORA } from '../../config/db-tipos';
 import { Produto } from '../produtos/produto.entity';
 import { Usuario } from '../users/usuario.entity';
 
@@ -15,7 +16,7 @@ export class EstoqueMovimento {
   @Column({ type: 'varchar' })
   tipo: TipoMovimentoEstoque;
 
-  @Column('decimal', { precision: 10, scale: 3 })
+  @Column(decimal(10, 3))
   quantidade: number;
 
   // ex.: 'compra', 'venda', 'perda', 'ajuste_inventario', 'devolucao'
@@ -28,6 +29,6 @@ export class EstoqueMovimento {
   @Column({ type: 'text', nullable: true })
   observacao: string;
 
-  @Column({ type: 'datetime', default: () => 'CURRENT_TIMESTAMP' })
+  @Column({ type: DATA_HORA, default: () => 'CURRENT_TIMESTAMP' })
   data_hora: Date;
 }

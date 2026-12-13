@@ -1,4 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { decimal } from '../../config/db-tipos';
 
 @Entity('produtos')
 export class Produto {
@@ -14,16 +15,16 @@ export class Produto {
   @Column()
   unidade: string;
 
-  @Column('decimal', { precision: 10, scale: 2 })
+  @Column(decimal(10, 2))
   preco: number;
 
   @Column({ nullable: true })
   foto: string;
 
-  @Column('decimal', { precision: 10, scale: 3, default: 0 })
+  @Column(decimal(10, 3, { default: 0 }))
   estoque_atual: number;
 
-  @Column('decimal', { precision: 10, scale: 3, default: 0 })
+  @Column(decimal(10, 3, { default: 0 }))
   estoque_minimo: number;
 
   @Column({ nullable: true })

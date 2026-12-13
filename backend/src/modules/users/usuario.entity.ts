@@ -1,4 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, OneToMany } from 'typeorm';
+import { DATA_HORA } from '../../config/db-tipos';
 import { Venda } from '../vendas/venda.entity';
 
 export type PapelUsuario = 'dono' | 'gerente' | 'caixa';
@@ -23,7 +24,7 @@ export class Usuario {
   @Column({ default: true })
   ativo: boolean;
 
-  @Column({ type: 'datetime', default: () => 'CURRENT_TIMESTAMP' })
+  @Column({ type: DATA_HORA, default: () => 'CURRENT_TIMESTAMP' })
   criado_em: Date;
 
   @OneToMany(() => Venda, (venda) => venda.usuario)

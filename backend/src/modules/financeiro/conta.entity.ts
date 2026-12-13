@@ -1,4 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { decimal, DATA_HORA } from '../../config/db-tipos';
 
 export type TipoConta = 'pagar' | 'receber';
 export type StatusConta = 'pendente' | 'pago' | 'atrasado';
@@ -19,7 +20,7 @@ export class Conta {
   @Column()
   categoria: string; // ex.: 'fornecedor', 'aluguel', 'energia', 'cliente', 'outros'
 
-  @Column('decimal', { precision: 10, scale: 2 })
+  @Column(decimal(10, 2))
   valor: number;
 
   @Column({ type: 'date' })
@@ -34,6 +35,6 @@ export class Conta {
   @Column({ type: 'text', nullable: true })
   observacao: string;
 
-  @Column({ type: 'datetime', default: () => 'CURRENT_TIMESTAMP' })
+  @Column({ type: DATA_HORA, default: () => 'CURRENT_TIMESTAMP' })
   criado_em: Date;
 }
