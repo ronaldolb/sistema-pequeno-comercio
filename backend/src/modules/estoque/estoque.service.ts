@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { EstoqueMovimento } from './estoque-movimento.entity';
 import { Produto } from '../produtos/produto.entity';
 import { MovimentarEstoqueDto } from './dto/movimentar-estoque.dto';
+import { calcularNovoEstoque, EstoqueInsuficienteError } from './regras-estoque';
 
 @Injectable()
 export class EstoqueService {
@@ -34,18 +35,13 @@ export class EstoqueService {
     const quantidade = Number(dto.quantidade);
 
     let novoEstoque: number;
-    if (dto.tipo === 'entrada') {
-      novoEstoque = atual + quantidade;
-    } else if (dto.tipo === 'saida') {
-      novoEstoque = atual - quantidade;
-      if (novoEstoque < 0) {
-        throw new BadRequestException(
-          `Estoque insuficiente para "${produto.nome}" (disponível: ${atual}).`,
-        );
+    try {
+      novoEstoque = calcularNovoEstoque(atual, dto.tipo, quantidade, produto.nome);
+    } catch (erro) {
+      if (erro instanceof EstoqueInsuficienteError || erro instanceof RangeError) {
+        throw new BadRequestException(erro.message);
       }
-    } else {
-      // ajuste: quantidade informada passa a ser o novo valor absoluto do estoque
-      novoEstoque = quantidade;
+      throw erro;
     }
 
     produto.estoque_atual = novoEstoque;

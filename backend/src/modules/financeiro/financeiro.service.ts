@@ -6,6 +6,8 @@ import { MovimentoCaixa } from './movimento-caixa.entity';
 import { Venda } from '../vendas/venda.entity';
 import { CreateContaDto } from './dto/create-conta.dto';
 import { CreateMovimentoCaixaDto } from './dto/movimento-caixa.dto';
+import { paraParametroData } from '../../config/db-tipos';
+import { resumirFechamento, ResumoFechamento, somarEntradasESaidas } from './regras-caixa';
 
 @Injectable()
 export class FinanceiroService {
@@ -15,17 +17,6 @@ export class FinanceiroService {
     @InjectRepository(MovimentoCaixa)
     private readonly movimentosRepo: Repository<MovimentoCaixa>,
   ) {}
-
-  /**
-   * O SQLite guarda colunas `datetime` como texto no formato 'YYYY-MM-DD HH:MM:SS' (com espaço,
-   * sem 'T'/'Z' — é assim que o CURRENT_TIMESTAMP do próprio SQLite grava). Comparar direto com
-   * `date.toISOString()` (que tem 'T' e 'Z') compara as duas como texto e dá resultado errado,
-   * porque ' ' (espaço) vem antes de 'T' na tabela ASCII — a comparação falha silenciosamente.
-   * Esta função formata a data no mesmo padrão gravado, para a comparação funcionar de verdade.
-   */
-  private paraSqliteDatetime(data: Date): string {
-    return data.toISOString().slice(0, 19).replace('T', ' ');
-  }
 
   // --- Contas a pagar / receber -------------------------------------------------
 
@@ -67,8 +58,8 @@ export class FinanceiroService {
     const qb = this.movimentosRepo.createQueryBuilder('m').orderBy('m.data_hora', 'DESC');
     if (inicio && fim) {
       qb.where('m.data_hora BETWEEN :inicio AND :fim', {
-        inicio: this.paraSqliteDatetime(new Date(inicio)),
-        fim: this.paraSqliteDatetime(new Date(fim)),
+        inicio: paraParametroData(new Date(inicio)),
+        fim: paraParametroData(new Date(fim)),
       });
     } else {
       qb.take(200);
@@ -102,17 +93,10 @@ export class FinanceiroService {
     inicio.setHours(0, 0, 0, 0);
     const movimentos = await this.movimentosRepo
       .createQueryBuilder('m')
-      .where('m.data_hora >= :inicio', { inicio: this.paraSqliteDatetime(inicio) })
+      .where('m.data_hora >= :inicio', { inicio: paraParametroData(inicio) })
       .getMany();
 
-    let entradas = 0;
-    let saidas = 0;
-    for (const m of movimentos) {
-      const valor = Number(m.valor);
-      if (m.tipo === 'venda' || m.tipo === 'abertura' || m.tipo === 'suprimento') entradas += valor;
-      else saidas += valor;
-    }
-    return { entradas, saidas, saldo: entradas - saidas };
+    return somarEntradasESaidas(movimentos);
   }
   // --- Fechamento de caixa formal --------------------------------------------------
 
@@ -127,8 +111,8 @@ async statusCaixa(): Promise<{ aberto: boolean; abertura?: MovimentoCaixa }> {
   const abertura = await this.movimentosRepo
     .createQueryBuilder('m')
     .where('m.tipo = :tipo', { tipo: 'abertura' })
-    .andWhere('m.data_hora >= :inicio', { inicio: this.paraSqliteDatetime(inicio) })
-    .orderBy('m.data_hora', 'DESC')
+    .andWhere('m.data_hora >= :inicio', { inicio: paraParametroData(inicio) })
+    .orderBy('m.id', 'DESC')
     .getOne();
 
   if (!abertura) return { aberto: false };
@@ -136,7 +120,9 @@ async statusCaixa(): Promise<{ aberto: boolean; abertura?: MovimentoCaixa }> {
   const fechamento = await this.movimentosRepo
     .createQueryBuilder('m')
     .where('m.tipo = :tipo', { tipo: 'fechamento' })
-    .andWhere('m.data_hora > :abertura', { abertura: this.paraSqliteDatetime(new Date(abertura.data_hora)) })
+    // Compara pelo id, não pela hora: abertura e fechamento no mesmo segundo (o SQLite grava
+    // só até os segundos) faziam o caixa continuar aparecendo como aberto.
+    .andWhere('m.id > :aberturaId', { aberturaId: abertura.id })
     .getOne();
 
   return { aberto: !fechamento, abertura: fechamento ? undefined : abertura };
@@ -155,73 +141,30 @@ async abrirCaixa(fundoCaixa: number, observacao: string | undefined, usuarioId?:
   return this.movimentosRepo.save(movimento);
 }
 
-async fecharCaixa(observacao: string | undefined, usuarioId?: number): Promise<{
-  fechamento: MovimentoCaixa;
-  resumo: {
-    fundo_caixa: number;
-    total_vendas: number;
-    total_dinheiro: number;
-    total_cartao: number;
-    total_pix: number;
-    total_sangrias: number;
-    total_suprimentos: number;
-    saldo_final: number;
-  };
-}> {
+async fecharCaixa(
+  observacao: string | undefined,
+  usuarioId?: number,
+): Promise<{ fechamento: MovimentoCaixa; resumo: ResumoFechamento }> {
   const { aberto, abertura } = await this.statusCaixa();
   if (!aberto || !abertura) throw new BadRequestException('Não há caixa aberto para fechar.');
 
-  const dataAbertura = this.paraSqliteDatetime(new Date(abertura.data_hora));
+  // Tudo o que foi lançado depois da abertura (pelo id, pelo mesmo motivo do statusCaixa).
   const movimentos = await this.movimentosRepo
     .createQueryBuilder('m')
-    .where('m.data_hora >= :dataAbertura', { dataAbertura })
+    .where('m.id > :aberturaId', { aberturaId: abertura.id })
     .getMany();
 
-  let total_vendas = 0;
-  let total_dinheiro = 0;
-  let total_cartao = 0;
-  let total_pix = 0;
-  let total_sangrias = 0;
-  let total_suprimentos = 0;
-  const fundo_caixa = Number(abertura.valor);
-
-  for (const m of movimentos) {
-    const valor = Number(m.valor);
-    if (m.tipo === 'venda') {
-      total_vendas += valor;
-      if (m.forma_pagamento === 'DINHEIRO') total_dinheiro += valor;
-      else if (m.forma_pagamento === 'CARTAO') total_cartao += valor;
-      else if (m.forma_pagamento === 'PIX') total_pix += valor;
-    } else if (m.tipo === 'sangria') {
-      total_sangrias += valor;
-    } else if (m.tipo === 'suprimento') {
-      total_suprimentos += valor;
-    }
-  }
-
-  const saldo_final = fundo_caixa + total_vendas + total_suprimentos - total_sangrias;
+  const resumo = resumirFechamento(Number(abertura.valor), movimentos);
 
   const fechamento = await this.movimentosRepo.save(
     this.movimentosRepo.create({
       tipo: 'fechamento',
-      valor: saldo_final,
+      valor: resumo.saldo_final,
       descricao: observacao || `Fechamento de caixa`,
       usuario: usuarioId ? ({ id: usuarioId } as any) : null,
     }),
   );
 
-  return {
-    fechamento,
-    resumo: {
-      fundo_caixa,
-      total_vendas,
-      total_dinheiro,
-      total_cartao,
-      total_pix,
-      total_sangrias,
-      total_suprimentos,
-      saldo_final,
-    },
-  };
+  return { fechamento, resumo };
 }
 }
