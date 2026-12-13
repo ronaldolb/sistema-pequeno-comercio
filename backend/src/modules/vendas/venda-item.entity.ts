@@ -1,4 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne } from 'typeorm';
+import { decimal } from '../../config/db-tipos';
 import { Venda } from './venda.entity';
 import { Produto } from '../produtos/produto.entity';
 
@@ -13,12 +14,12 @@ export class VendaItem {
   @ManyToOne(() => Produto, { eager: true })
   produto: Produto;
 
-  @Column('decimal', { precision: 10, scale: 3, nullable: true })
+  @Column(decimal(10, 3, { nullable: true }))
   quantidade: number;
 
-  @Column('decimal', { precision: 10, scale: 3, nullable: true })
+  @Column(decimal(10, 3, { nullable: true }))
   peso: number;
 
-  @Column('decimal', { precision: 10, scale: 2 })
+  @Column(decimal(10, 2))
   subtotal: number;
 }

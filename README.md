@@ -1,5 +1,9 @@
 # Sistema de Controle para Pequeno Comércio
 
+[![CI](https://github.com/ronaldolb/sistema-pequeno-comercio/actions/workflows/ci.yml/badge.svg)](https://github.com/ronaldolb/sistema-pequeno-comercio/actions/workflows/ci.yml)
+
+**Stack:** TypeScript · NestJS · TypeORM · PostgreSQL ou SQLite · React + Vite · JWT · Jest · Docker · GitHub Actions
+
 Evolução do projeto Sistema_Padaria: o mesmo backend NestJS + frontend React, generalizados
 para funcionar em qualquer pequeno comércio (não só padaria), com quatro áreas principais:
 
@@ -21,8 +25,8 @@ para funcionar em qualquer pequeno comércio (não só padaria), com quatro áre
 - Adicionados os módulos que faltavam: `users` + `auth` (login com JWT e papéis dono/gerente/caixa),
   `estoque` (movimentações com histórico), `financeiro` (novo — caixa e contas a pagar/receber) e
   `relatorios`.
-- Banco de dados: SQLite (arquivo único, sem precisar instalar um servidor de banco separado) —
-  bom o suficiente para o volume de um pequeno comércio.
+- Banco de dados: SQLite por padrão (arquivo único, sem instalar servidor de banco) ou
+  PostgreSQL com migrations versionadas (veja "Banco de dados" abaixo).
 
 O módulo `producao` (produção) foi mantido no backend mas não implementado, já que não estava entre
 as prioridades — se um dia fizer sentido para o seu tipo de comércio, dá para retomar depois.
@@ -54,6 +58,59 @@ npm run dev          # http://localhost:5173
 
 Acesse `http://localhost:5173`, entre com `dono@meucomercio.com` / `admin123` e troque a senha
 criando um novo usuário dono seu em Configurações (o seed é só para o primeiro acesso).
+
+## Rodando com Docker (PostgreSQL)
+
+Com o [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado, na raiz do projeto:
+
+```bash
+cp .env.example .env                      # no Windows: copy .env.example .env
+                                          # abra o .env e troque DB_PASSWORD e JWT_SECRET
+docker compose up -d --build              # sobe o PostgreSQL e o sistema
+docker compose exec api npm run seed:prod # só na primeira vez: cria o usuário dono
+```
+
+Acesse `http://localhost:3000`. O banco fica num volume do Docker (`dados-postgres`), então os
+dados continuam lá depois de `docker compose down`. Para apagar tudo: `docker compose down -v`.
+
+## Banco de dados
+
+O backend funciona com dois bancos, escolhidos pela variável `DB_TYPE` no `.env`:
+
+| | SQLite (`DB_TYPE=sqlite`, padrão) | PostgreSQL (`DB_TYPE=postgres`) |
+|---|---|---|
+| Instalação | Nenhuma, é um arquivo | Servidor (ou `docker compose`) |
+| Esquema das tabelas | Criado sozinho (`synchronize`) | Migrations em `backend/src/database/migrations` |
+| Indicado para | Um computador só na loja | Vários acessos, servidor, nuvem |
+
+As migrations rodam sozinhas quando a API sobe. Comandos úteis no `backend/`:
+
+```bash
+npm run migration:generate -- src/database/migrations/NomeDaMudanca  # depois de mudar uma entidade
+npm run migration:run                                                # aplica as pendentes
+npm run migration:revert                                             # desfaz a última
+```
+
+Detalhes que fazem os dois bancos se comportarem igual (em `src/config/db-tipos.ts`):
+- datas em `timestamptz` no Postgres, para não depender do fuso do servidor;
+- colunas `decimal` convertidas de volta para número (o driver do Postgres devolve texto, e
+  `"9.90" + 1` daria `"9.901"`).
+
+## Testes
+
+```bash
+cd backend
+npm test            # testes unitários (Jest), sem precisar de banco
+npm run test:cov    # com relatório de cobertura
+node test/smoke.mjs # com a API rodando: percorre login → abrir caixa → venda → baixa de estoque → fechamento
+```
+
+As regras de negócio ficam em funções puras (`regras-estoque.ts`, `regras-caixa.ts`), testadas
+direto. Os services são testados com o `@nestjs/testing`, trocando banco e dependências por mocks.
+
+A cada push, o GitHub Actions (`.github/workflows/ci.yml`) compila backend e frontend, roda os
+testes unitários, sobe um PostgreSQL, aplica as migrations, confere que nenhuma entidade mudou
+sem migration, roda o fluxo completo de venda contra a API e gera a imagem Docker.
 
 ## Rodando em produção (um processo só)
 

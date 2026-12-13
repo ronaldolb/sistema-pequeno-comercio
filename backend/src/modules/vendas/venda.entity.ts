@@ -1,4 +1,5 @@
 import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany } from 'typeorm';
+import { decimal, DATA_HORA } from '../../config/db-tipos';
 import { Usuario } from '../users/usuario.entity';
 import { VendaItem } from './venda-item.entity';
 
@@ -7,13 +8,13 @@ export class Venda {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ type: 'datetime', default: () => 'CURRENT_TIMESTAMP' })
+  @Column({ type: DATA_HORA, default: () => 'CURRENT_TIMESTAMP' })
   data_hora: Date;
 
   @Column()
   forma_pagamento: string;
 
-  @Column('decimal', { precision: 10, scale: 2 })
+  @Column(decimal(10, 2))
   valor_total: number;
 
   @ManyToOne(() => Usuario, (usuario) => usuario.vendas, { nullable: true, eager: true })
