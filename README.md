@@ -64,6 +64,8 @@ criando um novo usuário dono seu em Configurações (o seed é só para o prime
 Com o [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado, na raiz do projeto:
 
 ```bash
+cp .env.example .env                      # no Windows: copy .env.example .env
+                                          # abra o .env e troque DB_PASSWORD e JWT_SECRET
 docker compose up -d --build              # sobe o PostgreSQL e o sistema
 docker compose exec api npm run seed:prod # só na primeira vez: cria o usuário dono
 ```
